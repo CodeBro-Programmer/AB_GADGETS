@@ -6,7 +6,7 @@ const site = {
   whatsapp: '2349044214144',
 
   email: '',
-  phone: '',
+  phone: '2349044214144',
   instagram: '',
   facebook: ''
 };
