@@ -1,63 +1,142 @@
 import { useEffect, useMemo, useState } from "react";
-import { Search } from "lucide-react";
+import { Search, ChevronRight } from "lucide-react";
 import { useParams } from "react-router-dom";
+
 import products from "../data/products";
 import ProductCard from "../components/ProductCard";
 import SEO from "../components/SEO";
+
 export default function Shop() {
   const { category } = useParams();
+
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(
-    category ? decodeURIComponent(category) : "All",
+    category ? decodeURIComponent(category) : "All"
   );
+  const [activeSubcategory, setActiveSubcategory] = useState("All");
+
   useEffect(() => {
     setActive(category ? decodeURIComponent(category) : "All");
+    setActiveSubcategory("All");
   }, [category]);
-  const categories = ["All", ...new Set(products.map((p) => p.category))];
-  const visible = useMemo(
-    () =>
-      products.filter(
-        (p) =>
-          (active === "All" ||
-            p.category.toLowerCase() === active.toLowerCase()) &&
-          `${p.name} ${p.category}`.toLowerCase().includes(query.toLowerCase()),
-      ),
-    [active, query],
+
+  // Get all main categories
+  const categories = useMemo(
+    () => ["All", ...new Set(products.map((p) => p.category))],
+    []
   );
+
+  // Get subcategories for the selected main category
+  const subcategories = useMemo(() => {
+    if (active === "All") return [];
+
+    const values = products
+      .filter(
+        (p) => p.category.toLowerCase() === active.toLowerCase()
+      )
+      .map((p) => p.brand || p.subcategory)
+      .filter(Boolean);
+
+    return ["All", ...new Set(values)];
+  }, [active]);
+
+  // Filter products
+  const visible = useMemo(() => {
+    return products.filter((p) => {
+      const matchesCategory =
+        active === "All" ||
+        p.category.toLowerCase() === active.toLowerCase();
+
+      const productSubcategory = p.brand || p.subcategory || "";
+
+      const matchesSubcategory =
+        activeSubcategory === "All" ||
+        productSubcategory.toLowerCase() ===
+          activeSubcategory.toLowerCase();
+
+      const searchableText =
+        `${p.name} ${p.category} ${p.brand || ""} ${p.subcategory || ""}`.toLowerCase();
+
+      const matchesSearch = searchableText.includes(
+        query.toLowerCase()
+      );
+
+      return (
+        matchesCategory &&
+        matchesSubcategory &&
+        matchesSearch
+      );
+    });
+  }, [active, activeSubcategory, query]);
+
+  // Change main category
+  const handleCategoryChange = (categoryName) => {
+    setActive(categoryName);
+    setActiveSubcategory("All");
+  };
+
+  // Clear all filters
+  const clearFilters = () => {
+    setQuery("");
+    setActive("All");
+    setActiveSubcategory("All");
+  };
+
   return (
     <main className="page-shell">
+
       <SEO
         title="Shop Smartphones, Accessories & Gadgets"
         path="/shop"
         description="Browse smartphones, phone accessories, audio devices, wearables and quality gadgets at AB_Gadgets in Port Harcourt, Nigeria."
       />
+
+      {/* PAGE HERO */}
       <section className="page-hero shop-hero">
-        <span className="section-kicker">/// THE AB_GADGETS COLLECTION</span>
+        <span className="section-kicker">
+          /// THE AB_GADGETS COLLECTION
+        </span>
+
         <h1>
           Find your next
           <br />
           <em>favourite.</em>
         </h1>
+
         <p>
           Explore smartphones, audio, wearables and everyday tech essentials.
         </p>
+
         <div className="page-hero-art shop-art" />
       </section>
+
+      {/* SHOP CONTENT */}
       <section className="page-content">
+
+        {/* TOOLBAR */}
         <div className="shop-toolbar">
+
+          {/* MAIN CATEGORIES */}
           <div className="category-filters">
             {categories.map((c) => (
               <button
                 key={c}
-                className={active === c ? "filter-chip active" : "filter-chip"}
-                onClick={() => setActive(c)}
+                className={
+                  active === c
+                    ? "filter-chip active"
+                    : "filter-chip"
+                }
+                onClick={() => handleCategoryChange(c)}
               >
                 {c}
               </button>
             ))}
           </div>
+
+          {/* SEARCH */}
           <label className="search-field">
             <Search size={17} />
+
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -65,36 +144,80 @@ export default function Shop() {
               aria-label="Search products"
             />
           </label>
+
         </div>
+
+        {/* SUBCATEGORY FILTERS */}
+        {active !== "All" && subcategories.length > 1 && (
+          <div className="subcategory-section">
+
+            <div className="subcategory-heading">
+              <span>
+                {active} <ChevronRight size={14} /> Explore by brand or type
+              </span>
+            </div>
+
+            <div className="subcategory-filters">
+              {subcategories.map((sub) => (
+                <button
+                  key={sub}
+                  className={
+                    activeSubcategory === sub
+                      ? "filter-chip active"
+                      : "filter-chip"
+                  }
+                  onClick={() => setActiveSubcategory(sub)}
+                >
+                  {sub === "All" ? `All ${active}` : sub}
+                </button>
+              ))}
+            </div>
+
+          </div>
+        )}
+
+        {/* RESULTS */}
         <div className="shop-results">
-          <span>{visible.length} products</span>
-          <span>Curated for quality</span>
+          <span>
+            {visible.length} {visible.length === 1 ? "product" : "products"}
+          </span>
+
+          <span>
+            {active === "All"
+              ? "Curated for quality"
+              : activeSubcategory === "All"
+                ? active
+                : activeSubcategory}
+          </span>
         </div>
+
+        {/* PRODUCT GRID */}
         {visible.length ? (
           <div className="products-grid shop-products">
             {visible.map((p) => (
-              <ProductCard key={p.id} product={p} />
+              <ProductCard
+                key={p.id}
+                product={p}
+              />
             ))}
           </div>
         ) : (
           <div className="empty-state">
             <h2>No products found</h2>
-            <p>Try another search or category.</p>
+
+            <p>
+              Try another search or select a different category.
+            </p>
+
             <button
               className="button"
-              onClick={() => {
-                setQuery("");
-                setActive("All");
-              }}
+              onClick={clearFilters}
             >
               Clear filters
             </button>
           </div>
         )}
-        <p className="inventory-note">
-          Catalogue items are sample content. Update{" "}
-          <code>src/data/products.js</code> with current stock and prices.
-        </p>
+
       </section>
     </main>
   );

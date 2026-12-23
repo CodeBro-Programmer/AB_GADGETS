@@ -19,16 +19,26 @@ function PhoneModel() {
   const phone = useMemo(() => {
     const clone = scene.clone(true)
 
+    // Calculate the original model dimensions.
+    clone.updateMatrixWorld(true)
+
     const box = new THREE.Box3().setFromObject(clone)
     const center = box.getCenter(new THREE.Vector3())
     const size = box.getSize(new THREE.Vector3())
 
-    // Center the phone model.
-    clone.position.sub(center)
+    // Scale the phone while preserving its proportions.
+    const scale = 2.85 / Math.max(size.x, size.y, size.z)
 
-    // Reduce phone size while preserving proportions.
-    const scale = 2.85 / size.y
     clone.scale.setScalar(scale)
+
+    // Correctly centre the scaled model around its rotation pivot.
+    clone.position.set(
+      -center.x * scale,
+      -center.y * scale,
+      -center.z * scale
+    )
+
+    clone.updateMatrixWorld(true)
 
     return clone
   }, [scene])
@@ -36,34 +46,41 @@ function PhoneModel() {
   useFrame((state, delta) => {
     if (!group.current) return
 
-    // Scroll-controlled rotation.
+    // Read page scroll.
     const scrollProgress = THREE.MathUtils.clamp(
       window.scrollY / (window.innerHeight * 2.5),
       0,
       1
     )
 
-    const targetRotation =
-      -0.45 + scrollProgress * Math.PI * 2
+    // Rotate the phone around its OWN vertical axis.
+    const targetRotation = -0.45 + scrollProgress * Math.PI * 2
 
     group.current.rotation.y = THREE.MathUtils.damp(
       group.current.rotation.y,
       targetRotation,
-      3.5,
+      3,
       delta
     )
 
-    // Subtle perspective tilt.
+    // Slight permanent diagonal tilt.
     group.current.rotation.x = THREE.MathUtils.damp(
       group.current.rotation.x,
-      0.04 + Math.sin(scrollProgress * Math.PI) * 0.12,
+      0.08,
+      3,
+      delta
+    )
+
+    group.current.rotation.z = THREE.MathUtils.damp(
+      group.current.rotation.z,
+      -0.08,
       3,
       delta
     )
   })
 
   return (
-   <group ref={group} position={[0, -1.4, 0]}>
+    <group ref={group} position={[0, -0.1, 0]}>
       <primitive object={phone} />
     </group>
   )
@@ -120,11 +137,11 @@ export default function PhoneScene() {
 
         <Suspense fallback={<Loading />}>
 
-          {/* Floating phone animation */}
+          {/* Phone stays in place while rotating */}
           <Float
-            speed={1.1}
-            rotationIntensity={0.025}
-            floatIntensity={0.12}
+            speed={1}
+            rotationIntensity={0}
+            floatIntensity={0.08}
           >
             <PhoneModel />
           </Float>
