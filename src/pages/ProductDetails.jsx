@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   CheckCircle2,
@@ -5,6 +6,7 @@ import {
   ArrowLeft,
   Cpu,
   Info,
+  Check,
 } from "lucide-react";
 
 import products from "../data/products";
@@ -14,9 +16,41 @@ import SEO from "../components/SEO";
 export default function ProductDetails() {
   const { id } = useParams();
 
-  const product = products.find((p) => String(p.id) === id);
+  const product = products.find((p) => p && String(p.id) === id);
 
-  const { add } = useCart();
+  const { add, count } = useCart();
+
+  const [added, setAdded] = useState(false);
+  const [showStatus, setShowStatus] = useState(false);
+  const [cartCount, setCartCount] = useState(count);
+
+  useEffect(() => {
+    if (!added) return;
+
+    const timer = setTimeout(() => {
+      setAdded(false);
+    }, 2000);
+
+    return () => clearTimeout(timer);
+  }, [added]);
+
+  useEffect(() => {
+    if (!showStatus) return;
+
+    const timer = setTimeout(() => {
+      setShowStatus(false);
+    }, 3000);
+
+    return () => clearTimeout(timer);
+  }, [showStatus]);
+
+  const handleAddToCart = () => {
+    add(product);
+
+    setCartCount((previous) => previous + 1);
+    setAdded(true);
+    setShowStatus(true);
+  };
 
   if (!product) {
     return (
@@ -51,6 +85,7 @@ export default function ProductDetails() {
 
   return (
     <main className="page-shell">
+
       <SEO
         title={`${product.name} in Port Harcourt`}
         path={`/product/${product.id}`}
@@ -73,11 +108,13 @@ export default function ProductDetails() {
 
       {/* PRODUCT OVERVIEW */}
       <section className="page-content product-detail">
+
         <div className="detail-image">
           <img src={product.image} alt={product.name} />
         </div>
 
         <div className="detail-copy">
+
           <Link to="/shop" className="back-link">
             <ArrowLeft size={15} />
             Back to shop
@@ -118,20 +155,55 @@ export default function ProductDetails() {
             </li>
           </ul>
 
+          {/* ADD TO CART BUTTON */}
           <button
-            className="button"
-            onClick={() => add(product)}
+            type="button"
+            className={`button product-add-button ${added ? "product-added" : ""}`}
+            onClick={handleAddToCart}
           >
-            <ShoppingBag size={17} />
-            Add to cart
+            {added ? (
+              <>
+                <Check size={18} strokeWidth={3} />
+                Added to Cart
+              </>
+            ) : (
+              <>
+                <ShoppingBag size={17} />
+                Add to Cart
+              </>
+            )}
           </button>
+
+          {/* CART CONFIRMATION */}
+          {showStatus && (
+            <div className="product-cart-status" role="status">
+              <CheckCircle2 size={19} />
+
+              <div>
+                <strong>Successfully added to cart!</strong>
+
+                <span>
+                  {cartCount}{" "}
+                  {cartCount === 1 ? "product" : "products"} in your cart.
+                </span>
+              </div>
+
+              <Link to="/cart">
+                View Cart
+                <ArrowLeft size={14} />
+              </Link>
+            </div>
+          )}
+
         </div>
       </section>
 
       {/* PRODUCT SPECIFICATIONS */}
       {specifications.length > 0 && (
         <section className="page-content product-specifications">
+
           <div className="specifications-heading">
+
             <div>
               <span className="section-kicker">
                 /// KNOW YOUR DEVICE
@@ -151,16 +223,21 @@ export default function ProductDetails() {
             <div className="specifications-icon">
               <Cpu size={25} />
             </div>
+
           </div>
 
           <div className="specifications-grid">
+
             {specifications.map(([key, value]) => (
               <div className="specification-item" key={key}>
-                <span>{key.replace(/([A-Z])/g, " $1").trim()}</span>
+                <span>
+                  {key.replace(/([A-Z])/g, " $1").trim()}
+                </span>
 
                 <strong>{value}</strong>
               </div>
             ))}
+
           </div>
 
           <div className="specifications-note">
@@ -172,8 +249,10 @@ export default function ProductDetails() {
               the exact configuration available.
             </p>
           </div>
+
         </section>
       )}
+
     </main>
   );
 }

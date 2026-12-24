@@ -6,6 +6,16 @@ import products from "../data/products";
 import ProductCard from "../components/ProductCard";
 import SEO from "../components/SEO";
 
+// Remove invalid product entries from the catalogue.
+const validProducts = Array.isArray(products)
+  ? products.filter(
+      (product) =>
+        product &&
+        product.id !== undefined &&
+        product.id !== null
+    )
+  : [];
+
 export default function Shop() {
   const { category } = useParams();
 
@@ -20,19 +30,28 @@ export default function Shop() {
     setActiveSubcategory("All");
   }, [category]);
 
-  // Get all main categories
+  // Get all main categories.
   const categories = useMemo(
-    () => ["All", ...new Set(products.map((p) => p.category))],
+    () => [
+      "All",
+      ...new Set(
+        validProducts
+          .map((p) => p.category)
+          .filter(Boolean)
+      ),
+    ],
     []
   );
 
-  // Get subcategories for the selected main category
+  // Get subcategories for the selected main category.
   const subcategories = useMemo(() => {
     if (active === "All") return [];
 
-    const values = products
+    const values = validProducts
       .filter(
-        (p) => p.category.toLowerCase() === active.toLowerCase()
+        (p) =>
+          p.category &&
+          p.category.toLowerCase() === active.toLowerCase()
       )
       .map((p) => p.brand || p.subcategory)
       .filter(Boolean);
@@ -40,12 +59,13 @@ export default function Shop() {
     return ["All", ...new Set(values)];
   }, [active]);
 
-  // Filter products
+  // Filter products.
   const visible = useMemo(() => {
-    return products.filter((p) => {
+    return validProducts.filter((p) => {
       const matchesCategory =
         active === "All" ||
-        p.category.toLowerCase() === active.toLowerCase();
+        (p.category &&
+          p.category.toLowerCase() === active.toLowerCase());
 
       const productSubcategory = p.brand || p.subcategory || "";
 
@@ -54,8 +74,12 @@ export default function Shop() {
         productSubcategory.toLowerCase() ===
           activeSubcategory.toLowerCase();
 
-      const searchableText =
-        `${p.name} ${p.category} ${p.brand || ""} ${p.subcategory || ""}`.toLowerCase();
+      const searchableText = `
+        ${p.name || ""}
+        ${p.category || ""}
+        ${p.brand || ""}
+        ${p.subcategory || ""}
+      `.toLowerCase();
 
       const matchesSearch = searchableText.includes(
         query.toLowerCase()
@@ -69,13 +93,13 @@ export default function Shop() {
     });
   }, [active, activeSubcategory, query]);
 
-  // Change main category
+  // Change main category.
   const handleCategoryChange = (categoryName) => {
     setActive(categoryName);
     setActiveSubcategory("All");
   };
 
-  // Clear all filters
+  // Clear all filters.
   const clearFilters = () => {
     setQuery("");
     setActive("All");
@@ -179,7 +203,8 @@ export default function Shop() {
         {/* RESULTS */}
         <div className="shop-results">
           <span>
-            {visible.length} {visible.length === 1 ? "product" : "products"}
+            {visible.length}{" "}
+            {visible.length === 1 ? "product" : "products"}
           </span>
 
           <span>
@@ -192,7 +217,7 @@ export default function Shop() {
         </div>
 
         {/* PRODUCT GRID */}
-        {visible.length ? (
+        {visible.length > 0 ? (
           <div className="products-grid shop-products">
             {visible.map((p) => (
               <ProductCard

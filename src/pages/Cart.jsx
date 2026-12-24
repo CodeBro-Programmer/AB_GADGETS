@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import {
   Minus,
@@ -11,6 +11,8 @@ import {
   MessageSquare,
   MessageCircle,
   ArrowRight,
+  CheckCircle2,
+  X
 } from "lucide-react";
 
 import { useCart } from "../context/CartContext";
@@ -28,25 +30,45 @@ export default function Cart() {
   });
 
   const [error, setError] = useState("");
+  const [cartNotice, setCartNotice] = useState("");
+  const [noticeType, setNoticeType] = useState("success");
 
-  // Convert displayed prices into numbers for calculating the subtotal.
-  const getPrice = (price) => {
-    if (typeof price === "number") return price;
-
-    const parsed = Number(
-      String(price).replace(/[^\d.]/g, "")
-    );
-
-    return Number.isFinite(parsed) ? parsed : 0;
+  // Display a cart notification.
+  const showCartNotice = (message, type = "success") => {
+    setCartNotice(message);
+    setNoticeType(type);
   };
 
-  const subtotal = items.reduce(
-    (total, item) => total + getPrice(item.price) * item.quantity,
-    0
-  );
+  useEffect(() => {
+    if (!cartNotice) return;
 
-  const formatPrice = (amount) =>
-    `₦${amount.toLocaleString("en-NG")}`;
+    const timer = setTimeout(() => {
+      setCartNotice("");
+    }, 3000);
+
+    return () => clearTimeout(timer);
+  }, [cartNotice]);
+
+  // Update product quantity.
+  const handleQuantityChange = (item, newQuantity) => {
+    if (newQuantity < 1) return;
+
+    update(item.id, newQuantity);
+
+    showCartNotice(
+      `${item.name} quantity updated to ${newQuantity}.`
+    );
+  };
+
+  // Remove product from cart.
+  const handleRemove = (item) => {
+    remove(item.id);
+
+    showCartNotice(
+      `${item.name} has been removed from your cart.`,
+      "error"
+    );
+  };
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -59,6 +81,45 @@ export default function Cart() {
     setError("");
   };
 
+  // Format Nigerian currency.
+  const formatPrice = (amount) =>
+    `₦${amount.toLocaleString("en-NG")}`;
+
+  // Identify whether every product has a fixed numeric price.
+  const getPrice = (price) => {
+    if (typeof price === "number") {
+      return Number.isFinite(price) ? price : null;
+    }
+
+    const value = String(price || "").trim();
+
+    // Do not treat "From ₦..." or "Price on request" as fixed prices.
+    if (
+      /^from\b/i.test(value) ||
+      /price on request/i.test(value)
+    ) {
+      return null;
+    }
+
+    const parsed = Number(value.replace(/[^\d.]/g, ""));
+
+    return Number.isFinite(parsed) && parsed > 0
+      ? parsed
+      : null;
+  };
+
+  const hasUnconfirmedPrices = items.some(
+    (item) => getPrice(item.price) === null
+  );
+
+  const subtotal = items.reduce((total, item) => {
+    const price = getPrice(item.price);
+
+    return price === null
+      ? total
+      : total + price * item.quantity;
+  }, 0);
+
   const handleOrder = (e) => {
     e.preventDefault();
 
@@ -67,14 +128,17 @@ export default function Cart() {
       return;
     }
 
-    if (!customer.name.trim() || !customer.phone.trim() || !customer.location.trim()) {
+    if (
+      !customer.name.trim() ||
+      !customer.phone.trim() ||
+      !customer.location.trim()
+    ) {
       setError("Please complete all required customer details.");
       return;
     }
 
     let whatsappNumber = String(site.whatsapp || "").replace(/\D/g, "");
 
-    // Convert Nigerian local numbers to international format.
     if (whatsappNumber.startsWith("0")) {
       whatsappNumber = `234${whatsappNumber.slice(1)}`;
     }
@@ -85,14 +149,26 @@ export default function Cart() {
     }
 
     const productList = items
-      .map(
-        (item, index) =>
+      .map((item, index) => {
+        const price = getPrice(item.price);
+
+        const lineTotal =
+          price === null
+            ? "To be confirmed"
+            : formatPrice(price * item.quantity);
+
+        return (
           `${index + 1}. ${item.name}\n` +
           `   Quantity: ${item.quantity}\n` +
           `   Unit Price: ${item.price}\n` +
-          `   Total: ${formatPrice(getPrice(item.price) * item.quantity)}`
-      )
+          `   Total: ${lineTotal}`
+        );
+      })
       .join("\n\n");
+
+    const subtotalText = hasUnconfirmedPrices
+      ? "Some product prices require confirmation."
+      : formatPrice(subtotal);
 
     const message = `
 Hello ${site.name}, I would like to place an order.
@@ -107,7 +183,7 @@ ${productList}
 
 ORDER SUMMARY
 Total Items: ${count}
-Subtotal: ${formatPrice(subtotal)}
+Subtotal: ${subtotalText}
 
 ADDITIONAL INSTRUCTIONS
 ${customer.instructions.trim() || "None"}
@@ -124,6 +200,7 @@ Thank you.
 
   return (
     <main className="page-shell">
+
       <SEO
         title="Your Shopping Cart"
         path="/cart"
@@ -132,19 +209,23 @@ Thank you.
       />
 
       <section className="page-hero compact-hero">
-        <span className="section-kicker">/// YOUR SELECTION</span>
+        <span className="section-kicker">
+          /// YOUR SELECTION
+        </span>
 
         <h1>
           Your <em>cart.</em>
         </h1>
 
         <p>
-          {count} item{count === 1 ? "" : "s"} selected.
+          {count} {count === 1 ? "item" : "items"} selected.
         </p>
       </section>
 
       <section className="page-content cart-content">
+
         {!items.length ? (
+
           <div className="empty-state">
             <ShoppingBag size={36} />
 
@@ -158,28 +239,69 @@ Thank you.
               Explore the shop
             </Link>
           </div>
+
         ) : (
+
           <>
+
+            {/* CART NOTIFICATION */}
+            {cartNotice && (
+              <div
+                className={`cart-page-notice ${noticeType}`}
+                role="status"
+              >
+                {noticeType === "success" ? (
+                  <CheckCircle2 size={19} />
+                ) : (
+                  <Trash2 size={19} />
+                )}
+
+                <span>{cartNotice}</span>
+
+                <button
+                  type="button"
+                  onClick={() => setCartNotice("")}
+                  aria-label="Dismiss notification"
+                >
+                  <X size={17} />
+                </button>
+              </div>
+            )}
+
             {/* CART PRODUCTS */}
             <div className="cart-list">
+
               {items.map((item) => (
+
                 <article className="cart-row" key={item.id}>
-                  <img src={item.image} alt={item.name} />
+
+                  <img
+                    src={item.image}
+                    alt={item.name}
+                  />
 
                   <div className="cart-item-info">
+
                     <small>{item.category}</small>
 
                     <h3>{item.name}</h3>
 
                     <strong>{item.price}</strong>
+
                   </div>
 
+                  {/* QUANTITY CONTROL */}
                   <div className="quantity-control">
+
                     <button
                       type="button"
                       onClick={() =>
-                        update(item.id, item.quantity - 1)
+                        handleQuantityChange(
+                          item,
+                          item.quantity - 1
+                        )
                       }
+                      disabled={item.quantity <= 1}
                       aria-label="Decrease quantity"
                     >
                       <Minus size={14} />
@@ -190,33 +312,45 @@ Thank you.
                     <button
                       type="button"
                       onClick={() =>
-                        update(item.id, item.quantity + 1)
+                        handleQuantityChange(
+                          item,
+                          item.quantity + 1
+                        )
                       }
                       aria-label="Increase quantity"
                     >
                       <Plus size={14} />
                     </button>
+
                   </div>
 
+                  {/* REMOVE PRODUCT */}
                   <button
                     type="button"
                     className="remove-item"
-                    onClick={() => remove(item.id)}
+                    onClick={() => handleRemove(item)}
                     aria-label={`Remove ${item.name}`}
                   >
                     <Trash2 size={17} />
                   </button>
+
                 </article>
+
               ))}
+
             </div>
 
             {/* ORDER SUMMARY */}
             <aside className="cart-summary">
-              <span className="section-kicker">ORDER SUMMARY</span>
+
+              <span className="section-kicker">
+                ORDER SUMMARY
+              </span>
 
               <h2>Ready when you are.</h2>
 
               <div className="cart-summary-details">
+
                 <div>
                   <span>Total Items</span>
                   <strong>{count}</strong>
@@ -224,8 +358,14 @@ Thank you.
 
                 <div>
                   <span>Subtotal</span>
-                  <strong>{formatPrice(subtotal)}</strong>
+
+                  <strong>
+                    {hasUnconfirmedPrices
+                      ? "To be confirmed"
+                      : formatPrice(subtotal)}
+                  </strong>
                 </div>
+
               </div>
 
               <p>
@@ -236,11 +376,14 @@ Thank you.
               <Link className="continue-shopping" to="/shop">
                 Continue shopping <ArrowRight size={15} />
               </Link>
+
             </aside>
 
             {/* CUSTOMER ORDER FORM */}
             <section className="cart-checkout">
+
               <div className="checkout-heading">
+
                 <span className="section-kicker">
                   /// COMPLETE YOUR ORDER
                 </span>
@@ -253,14 +396,18 @@ Thank you.
                   Provide your details below. Your selected products
                   will automatically be included in your WhatsApp order.
                 </p>
+
               </div>
 
               <form
                 className="checkout-form"
                 onSubmit={handleOrder}
               >
+
                 <div className="checkout-form-grid">
+
                   <div className="checkout-field">
+
                     <label htmlFor="customer-name">
                       Full Name *
                     </label>
@@ -278,9 +425,11 @@ Thank you.
                         required
                       />
                     </div>
+
                   </div>
 
                   <div className="checkout-field">
+
                     <label htmlFor="customer-phone">
                       Phone Number *
                     </label>
@@ -298,9 +447,11 @@ Thank you.
                         required
                       />
                     </div>
+
                   </div>
 
                   <div className="checkout-field full-width">
+
                     <label htmlFor="customer-location">
                       Delivery Location *
                     </label>
@@ -318,9 +469,11 @@ Thank you.
                         required
                       />
                     </div>
+
                   </div>
 
                   <div className="checkout-field full-width">
+
                     <label htmlFor="customer-instructions">
                       Additional Instructions
                     </label>
@@ -336,8 +489,11 @@ Thank you.
                         onChange={handleChange}
                         rows={4}
                       />
+
                     </div>
+
                   </div>
+
                 </div>
 
                 {error && (
@@ -359,11 +515,17 @@ Thank you.
                   Your order will be sent directly to AB_Gadgets
                   through WhatsApp. No payment is collected on this page.
                 </p>
+
               </form>
+
             </section>
+
           </>
+
         )}
+
       </section>
+
     </main>
   );
 }
